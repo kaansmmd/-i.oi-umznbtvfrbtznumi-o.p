@@ -1,0 +1,82 @@
+workflows:
+  ios-workspace-workflow:
+    name: iOS APK Runner Workspace
+    max_build_duration: 120
+    environment:
+      groups:
+        - app_store_connect
+      vars:
+        BUNDLE_ID: "com.example.ApkRunner"
+        XCODE_WORKSPACE: "ApkRunner.xcworkspace"
+        XCODE_SCHEME: "ApkRunner"
+        XCODE_PROJECT: "ApkRunner.xcodeproj"
+      flutter: false
+      xcode: latest
+      cocoapods: default
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'main'
+          include: true
+          source: true
+    scripts:
+      - name: Debug project structure
+        script: |
+          echo "Current directory: $(pwd)"
+          echo "Listing files:"
+          ls -la
+          echo "Workspace contents:"
+          find . -name "*.xcworkspace" -type d
+          echo "Project contents:"
+          find . -name "*.xcodeproj" -type d
+
+      - name: Install CocoaPods dependencies
+        script: |
+          if [ -f "Podfile" ]; then
+            echo "Installing CocoaPods dependencies..."
+            pod install
+          else
+            echo "No Podfile found, skipping pod install"
+          fi
+
+      - name: Set up keychain for code signing
+        script: |
+          keychain initialize
+
+      - name: Fetch signing certificates
+        script: |
+          app-store-connect fetch-signing-files $BUNDLE_ID \
+            --type IOS_APP_STORE \
+            --create
+
+      - name: Install certificates
+        script: |
+          keychain add-certificates
+
+      - name: Configure code signing
+        script: |
+          xcode-project use-profiles --warn-only
+
+      - name: Build iOS app
+        script: |
+          set -e
+          echo "Building workspace: $XCODE_WORKSPACE"
+          echo "Building scheme: $XCODE_SCHEME"
+          
+          xcode-project build-ipa \
+            --workspace "$XCODE_WORKSPACE" \
+            --scheme "$XCODE_SCHEME" \
+            --output "build/ios"
+
+    artifacts:
+      - build/ios/*.ipa
+      - build/ios/*.xcarchive
+
+    publishing:
+      email:
+        recipients:
+          - developer@example.com
+        notify:
+          success: true
+          failure: true
